@@ -356,7 +356,7 @@
     main.innerHTML = '';
     main.append(h('h1', {}, 'Grammar'));
     main.append(h('p', { cls: 'muted' }, 'Work through the lessons in order. Each one opens when the previous one reaches 80%.'));
-    var levels = ['A2', 'B1', 'B2'];
+    var levels = ['A1', 'A2', 'B1', 'B2'];
     levels.forEach(function (lv) {
       var list = GRAMMAR.filter(function (L) { return L.level === lv; });
       if (!list.length) return;
