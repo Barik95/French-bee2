@@ -557,7 +557,7 @@
     var items = [];
     pool.forEach(function (L) {
       var bank = (window.TESTBANK && window.TESTBANK[L.id]) || [];
-      shuffle(bank.map(function (ex, idx) { return idx; })).slice(0, 5).forEach(function (idx) {
+      shuffle(bank.map(function (ex, idx) { return idx; })).slice(0, 10).forEach(function (idx) {
         items.push({ ex: bank[idx], key: 'test:' + L.id + ':' + idx, lesson: L });
       });
     });
@@ -581,7 +581,7 @@
       });
     };
     main.append(h('h1', {}, 'Mixed test: ' + (level === 'all' ? 'all levels' : level)));
-    main.append(h('p', { cls: 'muted' }, 'Five hard questions from each lesson: typed answers, sentence building and error correction. No feedback until the end. Pass mark: 80%.'));
+    main.append(h('p', { cls: 'muted' }, 'Ten hard questions from each lesson: typed answers, sentence building and error correction. No feedback until the end. Pass mark: 80%.'));
     main.append(h('button', { cls: 'primary', on: start }, 'Start test'));
     main.append(h('p', {}, h('a', { href: '#/test/A1' }, 'A1 test'), ' · ', h('a', { href: '#/test/A2' }, 'A2 test'), ' · ', h('a', { href: '#/test/B1' }, 'B1 test'), ' · ', h('a', { href: '#/test/B2' }, 'B2 test'), ' · ', h('a', { href: '#/test/all' }, 'All levels')));
   }
