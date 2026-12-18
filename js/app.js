@@ -462,7 +462,7 @@
   function startTest(L, lv) {
     runSession({
       title: 'Test ' + lv + ' · ' + L.title, items: testItemsFor(L, lv), quiet: true, noSrs: true,
-      backHref: '#/grammar/' + L.id + '/test/' + lv,
+      backHref: '#/grammar/' + L.id,
       makeItems: function () { return testItemsFor(L, lv); },
       onDone: function (pct) { recordTest(L, lv, pct); },
       nextTopic: function (pct) {
