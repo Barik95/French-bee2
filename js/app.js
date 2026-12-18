@@ -410,6 +410,71 @@
       h('p', {}, L.exercises.length + ' exercises, shuffled. Pass mark: 80%.'),
       p ? h('p', { cls: 'muted' }, 'Best score: ' + p.best + '%' + (p.mastered ? ' (mastered)' : '')) : '',
       h('button', { cls: 'primary', on: function () { startLesson(L); } }, p ? 'Practise again' : 'Start practice')));
+    main.append(h('div', { cls: 'card' },
+      h('h2', {}, 'Tests'),
+      h('p', {}, h('a', { href: '#/grammar/' + L.id + '/test/1' }, 'Test 1: basic to intermediate'),
+        p && p.t1Passed ? h('span', { cls: 'muted' }, ' · passed') : ''),
+      tierDone(L, 1)
+        ? h('p', {}, h('a', { href: '#/grammar/' + L.id + '/test/2' }, 'Test 2: intermediate to hard'))
+        : h('p', { cls: 'muted' }, 'Test 2: intermediate to hard. Opens when Test 1 is passed (80%).')));
+  }
+
+  // ---------- per-lesson tests (two levels) ----------
+  function tierDone(L, lv) { var p = S.progress[L.id]; return !!(p && p['t' + lv + 'Passed']); }
+  function recordTest(L, lv, pct) {
+    var p = S.progress[L.id] || { best: 0, attempts: 0, mastered: false };
+    p['t' + lv + 'Best'] = Math.max(p['t' + lv + 'Best'] || 0, pct);
+    if (pct >= PASS) p['t' + lv + 'Passed'] = true;
+    S.progress[L.id] = p; save();
+  }
+  // Level 1: the lesson's own questions (basic to intermediate).
+  // Level 2: the hard bank (intermediate to hard): typed, built and corrected answers.
+  function testItemsFor(L, lv) {
+    if (lv === 1) {
+      return shuffle(L.exercises.map(function (ex, idx) { return { ex: ex, key: 't1:' + L.id + ':' + idx, lesson: L }; }));
+    }
+    var bank = (window.TESTBANK && window.TESTBANK[L.id]) || [];
+    return shuffle(bank.map(function (ex, idx) { return { ex: ex, key: 't2:' + L.id + ':' + idx, lesson: L }; }));
+  }
+  function lessonTestPage(id, lv) {
+    nav('grammar');
+    main.innerHTML = '';
+    var L = lessonById(id);
+    if (!L) { main.append(h('p', {}, 'Lesson not found.')); return; }
+    main.append(h('p', { cls: 'muted' }, 'Test ' + lv + ' · ' + L.title));
+    main.append(h('h1', {}, lv === 1 ? 'Test 1: basic to intermediate' : 'Test 2: intermediate to hard'));
+    if (!unlocked(L)) {
+      main.append(h('div', { cls: 'card' }, h('p', {}, 'Practice this topic first. The tests open after the lesson is unlocked.'),
+        h('a', { href: '#/grammar/' + L.id }, 'Back to the lesson')));
+      return;
+    }
+    if (lv === 2 && !tierDone(L, 1)) {
+      main.append(h('div', { cls: 'card' }, h('p', {}, 'Test 2 opens when you pass Test 1 with 80% or more.'),
+        h('a', { href: '#/grammar/' + L.id + '/test/1' }, 'Go to Test 1')));
+      return;
+    }
+    var desc = lv === 1
+      ? 'The questions from this lesson, shuffled. No feedback until the end. Pass mark: 80%.'
+      : 'Typed answers, sentence building and error correction. No feedback until the end. Pass mark: 80%.';
+    main.append(h('div', { cls: 'card' }, h('p', {}, desc),
+      h('button', { cls: 'primary', on: function () { startTest(L, lv); } }, 'Start test')));
+  }
+  function startTest(L, lv) {
+    runSession({
+      title: 'Test ' + lv + ' · ' + L.title, items: testItemsFor(L, lv), quiet: true, noSrs: true,
+      backHref: '#/grammar/' + L.id + '/test/' + lv,
+      makeItems: function () { return testItemsFor(L, lv); },
+      onDone: function (pct) { recordTest(L, lv, pct); },
+      nextTopic: function (pct) {
+        if (lv === 1) return { title: 'Test 2: intermediate to hard', href: '#/grammar/' + L.id + '/test/2' };
+        var n = nextAfter(L);
+        return n;
+      },
+      summaryNote: function (pct) {
+        if (pct >= PASS) return lv === 1 ? 'Test 1 passed. Test 2 is now open.' : 'Test 2 passed. The next topic is open.';
+        return 'Not passed yet. Redo the test, or retry the mistakes first.';
+      }
+    });
   }
 
   function lessonItems(L) {
@@ -515,7 +580,8 @@
       var p = S.progress[L.id];
       card.append(h('div', { cls: 'prow' },
         h('a', { href: '#/grammar/' + L.id }, L.title),
-        h('span', { cls: 'muted' }, p ? (isMastered(L.id) ? 'Mastered' : 'Best ' + p.best + '%') : 'Not started')));
+        h('span', { cls: 'muted' }, (p ? (isMastered(L.id) ? 'Mastered' : 'Best ' + p.best + '%') : 'Not started') +
+          (p && p.t1Passed ? ' · Test 1 passed' : '') + (p && p.t2Passed ? ' · Test 2 passed' : ''))));
     });
     main.append(card);
     var weak = GRAMMAR.filter(function (L) { var p = S.progress[L.id]; return p && !p.mastered; });
@@ -529,7 +595,8 @@
   function route() {
     var parts = (location.hash || '#/').replace(/^#\/?/, '').split('/');
     var page = parts[0];
-    if (page === 'grammar' && parts[1]) lessonPage(parts[1]);
+    if (page === 'grammar' && parts[1] && parts[2] === 'test') lessonTestPage(parts[1], parseInt(parts[3] || '1', 10) === 2 ? 2 : 1);
+    else if (page === 'grammar' && parts[1]) lessonPage(parts[1]);
     else if (page === 'grammar') grammarPage();
     else if (page === 'review') reviewPage();
     else if (page === 'vocab') vocabPage();
