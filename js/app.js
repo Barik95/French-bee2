@@ -322,7 +322,15 @@
           runSession({ title: cfg.title + ' (retry)', items: wrong.slice(), quiet: cfg.quiet, backHref: cfg.backHref, noSrs: cfg.noSrs });
         } }, 'Retry mistakes'));
       }
-      row.append(h('a', { href: cfg.backHref || '#/' }, 'Back'));
+      var back = h('a', { href: cfg.backHref || '#/' }, 'Back');
+      // A practice session runs on the lesson's own address, so the hash does not change;
+      // redraw the page directly in that case.
+      back.addEventListener('click', function (e) {
+        e.preventDefault();
+        var target = cfg.backHref || '#/';
+        if (location.hash === target) route(); else location.hash = target;
+      });
+      row.append(back);
       card.append(row);
       main.append(card);
       window.scrollTo(0, 0);
