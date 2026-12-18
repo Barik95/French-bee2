@@ -260,6 +260,62 @@
     return { type: 'type', prompt: 'In French: ' + pair[1], answers: [pair[0]], explain: pair[1] + ' = ' + pair[0] + '.' };
   }
 
+  // ---------- level estimate (strict) ----------
+  // A lesson counts only when its practice set is passed (80%) AND its hard Test 2 is passed (80%).
+  // A level counts only when every lesson at that level and every lower level is counted,
+  // and no question from those lessons is still wrong. Nothing is rounded.
+  var LEVELS = ['A1', 'A2', 'B1', 'B2'];
+  function levelStatus() {
+    var openByLesson = {};
+    openMisses().forEach(function (k) {
+      var lid = S.misses[k].lesson;
+      openByLesson[lid] = (openByLesson[lid] || 0) + 1;
+    });
+    var stats = {};
+    LEVELS.forEach(function (lv) {
+      var list = GRAMMAR.filter(function (L) { return L.level === lv; });
+      var done = list.filter(function (L) { return tierDone(L, 1) && tierDone(L, 2); });
+      var open = list.reduce(function (n, L) { return n + (openByLesson[L.id] || 0); }, 0);
+      stats[lv] = { total: list.length, done: done.length, open: open, lessons: list, doneIds: done };
+    });
+    var achieved = null, blocked = false;
+    LEVELS.forEach(function (lv) {
+      var st = stats[lv];
+      if (!blocked && st.total > 0 && st.done === st.total && st.open === 0) achieved = lv;
+      else blocked = true;
+    });
+    return { achieved: achieved, stats: stats };
+  }
+  function levelCard() {
+    var ls = levelStatus();
+    var card = h('div', { cls: 'card' }, h('h2', {}, 'Your French level'));
+    card.append(h('p', { cls: 'bigline' }, ls.achieved ? ls.achieved : 'Below A1'),
+      h('p', { cls: 'muted' }, ls.achieved === 'B2'
+        ? 'B2 is reached: every B2 and lower lesson passed on the hard test, with no open mistakes.'
+        : 'Strict estimate from your tests. A level counts only when all of its lessons are passed on the hard test and nothing is still wrong.'));
+    var table = h('div', { cls: 'card' });
+    LEVELS.forEach(function (lv) {
+      var st = ls.stats[lv];
+      var ok = st.done === st.total && st.open === 0;
+      table.append(h('div', { cls: 'prow' },
+        h('span', {}, h('b', {}, lv), ' · ' + st.done + ' of ' + st.total + ' lessons fully passed'),
+        h('span', { cls: 'muted' }, (st.open ? st.open + ' open mistakes' : 'no open mistakes') + (ok ? ' · reached' : ''))));
+    });
+    card.append(table);
+    var next = LEVELS[LEVELS.indexOf(ls.achieved) + 1] || (ls.achieved ? null : LEVELS[0]);
+    if (next && ls.stats[next]) {
+      var missing = ls.stats[next].lessons.filter(function (L) { return !(tierDone(L, 1) && tierDone(L, 2)); });
+      var lowerMissing = LEVELS.slice(0, LEVELS.indexOf(next)).reduce(function (n, lv) {
+        return n + ls.stats[lv].lessons.filter(function (L) { return !(tierDone(L, 1) && tierDone(L, 2)); }).length;
+      }, 0);
+      var first = missing[0] || ls.stats[next].lessons[0];
+      card.append(h('p', {}, 'To reach ' + next + ': ' + (missing.length + lowerMissing) + ' lessons still to pass on the hard test' + (lowerMissing ? ' (including ' + lowerMissing + ' at lower levels)' : '') + '.'));
+      if (first) card.append(h('a', { cls: 'btn ghost', href: '#/grammar/' + first.id }, 'Continue: ' + first.title));
+    }
+    card.append(h('p', { cls: 'muted' }, 'This is a self-check from your own tests, not an official certificate. For an official B2 result, sit DELF B2 or TCF.'));
+    return card;
+  }
+
   // ---------- mistakes ----------
   // A question stays on the mistakes list until it is answered correctly again.
   function trackMiss(it, wrongNow) {
@@ -444,6 +500,7 @@
           h('div', { cls: 'muted' }, act.text)));
       });
     }
+    main.append(levelCard());
     main.append(mistakesCard);
     main.append(h('div', { cls: 'card' },
       h('h2', {}, 'Vocabulary'),
