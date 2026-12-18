@@ -8,7 +8,7 @@
 
   // ---------- state ----------
   function load() {
-    var base = { progress: {}, srs: {}, days: {} };
+    var base = { progress: {}, srs: {}, days: {}, misses: {} };
     try {
       var s = JSON.parse(localStorage.getItem(KEY));
       return s ? Object.assign(base, s) : base;
@@ -260,6 +260,58 @@
     return { type: 'type', prompt: 'In French: ' + pair[1], answers: [pair[0]], explain: pair[1] + ' = ' + pair[0] + '.' };
   }
 
+  // ---------- mistakes ----------
+  // A question stays on the mistakes list until it is answered correctly again.
+  function trackMiss(it, wrongNow) {
+    S.misses = S.misses || {};
+    var m = S.misses[it.key] || { n: 0, wrong: false };
+    if (wrongNow) {
+      m.n = (m.n || 0) + 1;
+      m.wrong = true;
+      m.lesson = it.lesson.id;
+      m.title = it.lesson.title;
+    } else {
+      m.wrong = false;
+    }
+    S.misses[it.key] = m;
+  }
+  function openMisses() {
+    var keys = Object.keys(S.misses || {}).filter(function (k) { return S.misses[k].wrong; });
+    return keys;
+  }
+  function itemForKey(key) {
+    if (key.indexOf('v:') === 0) {
+      var vi = parseInt(key.slice(2), 10);
+      return VOCAB[vi] ? { ex: vocabEx(vi), key: key, lesson: { id: 'vocab', title: 'Vocabulary' } } : null;
+    }
+    if (key.indexOf('t2:') === 0) {
+      var parts2 = key.split(':');
+      var L2 = lessonById(parts2[1]);
+      var bank = (window.TESTBANK && window.TESTBANK[parts2[1]]) || [];
+      return L2 && bank[parseInt(parts2[2], 10)] ? { ex: bank[parseInt(parts2[2], 10)], key: key, lesson: L2 } : null;
+    }
+    if (EX[key]) return { ex: EX[key].ex, key: key, lesson: EX[key].lesson };
+    return null;
+  }
+  function fixMistakes() {
+    var items = openMisses().map(itemForKey).filter(function (x) { return !!x; });
+    runSession({
+      title: 'Fix my mistakes', items: shuffle(items), backHref: '#/',
+      makeItems: function () {
+        return shuffle(openMisses().map(itemForKey).filter(function (x) { return !!x; }));
+      },
+      summaryNote: function (pct) {
+        return pct >= PASS ? 'Good. Those questions are off the list now.' : 'Still some mistakes. Read the explanations and try again.';
+      }
+    });
+  }
+  // What to do for a topic with open mistakes.
+  function nextActionFor(L) {
+    if (!isMastered(L.id)) return { text: 'Read the explanation, then pass the practice set (80%).', href: '#/grammar/' + L.id };
+    if (!tierDone(L, 2)) return { text: 'Redo the questions you missed, then pass Test 2.', href: '#/grammar/' + L.id + '/test/2' };
+    return { text: 'Review the explanation and redo the missed questions.', href: '#/grammar/' + L.id };
+  }
+
   // ---------- session runner ----------
   // cfg: { title, items:[{ex,key,lesson}], quiet, onDone(pct, wrong), summaryNote(pct), backHref }
   function runSession(cfg) {
@@ -280,6 +332,7 @@
       main.append(box);
       renderExercise(it.ex, box, !!cfg.quiet, function (result) {
         if (result === 'no') wrong.push(it); else right++;
+        trackMiss(it, result === 'no');
         if (!cfg.noSrs) srsUpdate(it.key, result !== 'no');
         S.days[today()] = true;
         save();
@@ -369,6 +422,29 @@
         next ? h('a', { cls: 'btn', href: '#/grammar/' + next.id }, 'Start lesson') : '',
         h('a', { cls: 'btn ghost', href: '#/review' }, 'Review (' + due + ')'),
         h('a', { cls: 'btn ghost', href: '#/test/all' }, 'Mixed test'))));
+    var open = openMisses();
+    var byTopic = {};
+    open.forEach(function (k) {
+      var m = S.misses[k];
+      var t = m.lesson === 'vocab' ? 'Vocabulary' : (lessonById(m.lesson) ? lessonById(m.lesson).title : m.title);
+      byTopic[t] = byTopic[t] || { count: 0, lesson: lessonById(m.lesson), key: m.lesson };
+      byTopic[t].count++;
+    });
+    var mistakesCard = h('div', { cls: 'card' }, h('h2', {}, 'Mistakes'),
+      h('p', {}, h('b', {}, String(open.length)), ' questions are wrong right now.'));
+    if (!open.length) {
+      mistakesCard.append(h('p', { cls: 'muted' }, 'Nothing to fix. Wrong answers appear here until you answer them correctly.'));
+    } else {
+      mistakesCard.append(h('div', { cls: 'row' }, h('button', { cls: 'primary', on: fixMistakes }, 'Fix these ' + open.length + ' questions')));
+      Object.keys(byTopic).forEach(function (t) {
+        var info = byTopic[t];
+        var act = info.lesson ? nextActionFor(info.lesson) : { text: 'Redo the vocabulary quiz.', href: '#/vocab' };
+        mistakesCard.append(h('div', { cls: 'prow' },
+          h('div', {}, h('a', { href: act.href }, t), h('span', { cls: 'muted' }, ' · ' + info.count + ' wrong')),
+          h('div', { cls: 'muted' }, act.text)));
+      });
+    }
+    main.append(mistakesCard);
     main.append(h('div', { cls: 'card' },
       h('h2', {}, 'Vocabulary'),
       h('p', { cls: 'muted' }, VOCAB.length + ' words for work, interviews and family life.'),
