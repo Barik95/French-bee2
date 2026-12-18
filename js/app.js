@@ -230,7 +230,12 @@
   function isMastered(id) { return !!(S.progress[id] && S.progress[id].mastered); }
   function unlocked(L) {
     var i = GRAMMAR.indexOf(L);
-    return i === 0 || isMastered(GRAMMAR[i - 1].id);
+    return i === 0 || isMastered(GRAMMAR[i - 1].id) || !!S.progress[L.id];
+  }
+  function nextAfter(L) {
+    var i = GRAMMAR.indexOf(L);
+    var n = GRAMMAR[i + 1];
+    return n ? { title: n.title, href: '#/grammar/' + n.id } : null;
   }
   function recordLesson(L, pct) {
     var p = S.progress[L.id] || { best: 0, attempts: 0, mastered: false };
@@ -274,7 +279,7 @@
       main.append(box);
       renderExercise(it.ex, box, !!cfg.quiet, function (result) {
         if (result === 'no') wrong.push(it); else right++;
-        srsUpdate(it.key, result !== 'no');
+        if (!cfg.noSrs) srsUpdate(it.key, result !== 'no');
         S.days[today()] = true;
         save();
         box.append(h('button', { cls: 'primary', on: function () { i++; show(); } }, i + 1 < items.length ? 'Next' : 'See results'));
@@ -300,10 +305,20 @@
             h('a', { href: href }, 'Open: ' + it.lesson.title)));
         });
       }
+      var passed = pct >= PASS;
+      var next = passed && cfg.nextTopic ? cfg.nextTopic(pct) : null;
       var row = h('div', { cls: 'row' });
+      if (next) {
+        row.append(h('a', { cls: 'btn primary', href: next.href }, 'Next topic: ' + next.title));
+      }
+      if (cfg.makeItems) {
+        row.append(h('button', { cls: passed ? 'ghost' : 'primary', on: function () {
+          runSession(Object.assign({}, cfg, { items: cfg.makeItems() }));
+        } }, passed ? 'Redo' : 'Redo test'));
+      }
       if (wrong.length) {
-        row.append(h('button', { cls: 'primary', on: function () {
-          runSession({ title: cfg.title + ' (retry)', items: wrong.slice(), quiet: cfg.quiet, backHref: cfg.backHref });
+        row.append(h('button', { cls: 'ghost', on: function () {
+          runSession({ title: cfg.title + ' (retry)', items: wrong.slice(), quiet: cfg.quiet, backHref: cfg.backHref, noSrs: cfg.noSrs });
         } }, 'Retry mistakes'));
       }
       row.append(h('a', { href: cfg.backHref || '#/' }, 'Back'));
@@ -397,12 +412,16 @@
       h('button', { cls: 'primary', on: function () { startLesson(L); } }, p ? 'Practise again' : 'Start practice')));
   }
 
-  function startLesson(L) {
-    var items = shuffle(L.exercises.map(function (ex, idx) {
+  function lessonItems(L) {
+    return shuffle(L.exercises.map(function (ex, idx) {
       return { ex: ex, key: L.id + ':' + idx, lesson: L };
     }));
+  }
+  function startLesson(L) {
     runSession({
-      title: L.title, items: items, backHref: '#/grammar/' + L.id,
+      title: L.title, items: lessonItems(L), backHref: '#/grammar/' + L.id,
+      makeItems: function () { return lessonItems(L); },
+      nextTopic: function () { return nextAfter(L); },
       onDone: function (pct) { recordLesson(L, pct); },
       summaryNote: function (pct) {
         return pct >= PASS
@@ -452,27 +471,39 @@
     main.append(list);
   }
 
+  // Hard test: typed and reordered answers from the test bank (tests.js),
+  // drawn fresh each time. Not added to spaced repetition.
+  function testItems(pool) {
+    var items = [];
+    pool.forEach(function (L) {
+      var bank = (window.TESTBANK && window.TESTBANK[L.id]) || [];
+      shuffle(bank.map(function (ex, idx) { return idx; })).slice(0, 5).forEach(function (idx) {
+        items.push({ ex: bank[idx], key: 'test:' + L.id + ':' + idx, lesson: L });
+      });
+    });
+    return shuffle(items);
+  }
   function testPage(level) {
     nav('test');
     main.innerHTML = '';
     var pool = GRAMMAR.filter(function (L) { return level === 'all' || L.level === level; });
-    main.append(h('h1', {}, 'Mixed test: ' + (level === 'all' ? 'all levels' : level)));
-    main.append(h('p', { cls: 'muted' }, 'Three random exercises from each lesson. No feedback until the end.'));
-    main.append(h('button', { cls: 'primary', on: function () {
-      var items = [];
-      pool.forEach(function (L) {
-        shuffle(L.exercises.map(function (ex, idx) { return idx; })).slice(0, 3).forEach(function (idx) {
-          items.push({ ex: L.exercises[idx], key: L.id + ':' + idx, lesson: L });
-        });
-      });
+    var start = function () {
       runSession({
-        title: 'Test', items: shuffle(items), quiet: true, backHref: '#/test/' + level,
+        title: 'Test', items: testItems(pool), quiet: true, noSrs: true, backHref: '#/test/' + level,
+        makeItems: function () { return testItems(pool); },
+        nextTopic: function () {
+          var L = pool.filter(function (x) { return !isMastered(x.id); })[0];
+          return L ? { title: L.title, href: '#/grammar/' + L.id } : null;
+        },
         summaryNote: function (pct) {
-          return pct >= PASS ? 'Strong result. Keep the weak lessons in your review.' : 'Several gaps. Open the lessons below and practise them.';
+          return pct >= PASS ? 'Test passed. Open the next topic to continue.' : 'Not passed yet. Redo the test, or retry the mistakes first.';
         }
       });
-    } }, 'Start test'));
-    main.append(h('p', {}, h('a', { href: '#/test/A2' }, 'A2 test'), ' · ', h('a', { href: '#/test/B1' }, 'B1 test'), ' · ', h('a', { href: '#/test/B2' }, 'B2 test'), ' · ', h('a', { href: '#/test/all' }, 'All levels')));
+    };
+    main.append(h('h1', {}, 'Mixed test: ' + (level === 'all' ? 'all levels' : level)));
+    main.append(h('p', { cls: 'muted' }, 'Five hard questions from each lesson: typed answers, sentence building and error correction. No feedback until the end. Pass mark: 80%.'));
+    main.append(h('button', { cls: 'primary', on: start }, 'Start test'));
+    main.append(h('p', {}, h('a', { href: '#/test/A1' }, 'A1 test'), ' · ', h('a', { href: '#/test/A2' }, 'A2 test'), ' · ', h('a', { href: '#/test/B1' }, 'B1 test'), ' · ', h('a', { href: '#/test/B2' }, 'B2 test'), ' · ', h('a', { href: '#/test/all' }, 'All levels')));
   }
 
   function progressPage() {

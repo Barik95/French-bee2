@@ -60,3 +60,12 @@ button.opt.picked{border-color:var(--accent)}
 .vrow{padding:6px 0;border-bottom:1px solid var(--line)}
 .prow{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
 .prow a{text-decoration:none}
+
+/* diagrams */
+table.diag{width:100%;border-collapse:collapse;margin:10px 0;font-size:.95em}
+table.diag th,table.diag td{border:1px solid var(--line,#cfcfcf);padding:6px 8px;text-align:left;vertical-align:top}
+table.diag th{background:rgba(127,127,127,.12)}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
+.flow .step{border:1px solid var(--line,#cfcfcf);border-radius:8px;padding:8px 10px;max-width:100%}
+.flow .arrow{font-size:1.2em}
+svg.timeline{width:100%;max-width:520px;height:auto;color:inherit;display:block;margin:10px 0}
