@@ -241,6 +241,7 @@
     var p = S.progress[L.id] || { best: 0, attempts: 0, mastered: false };
     p.attempts++; p.last = pct; p.best = Math.max(p.best, pct);
     if (p.best >= PASS) p.mastered = true;
+    if (pct >= PASS) p.t1Passed = true;
     S.progress[L.id] = p; save();
   }
 
@@ -411,16 +412,18 @@
       p ? h('p', { cls: 'muted' }, 'Best score: ' + p.best + '%' + (p.mastered ? ' (mastered)' : '')) : '',
       h('button', { cls: 'primary', on: function () { startLesson(L); } }, p ? 'Practise again' : 'Start practice')));
     main.append(h('div', { cls: 'card' },
-      h('h2', {}, 'Tests'),
-      h('p', {}, h('a', { href: '#/grammar/' + L.id + '/test/1' }, 'Test 1: basic to intermediate'),
-        p && p.t1Passed ? h('span', { cls: 'muted' }, ' · passed') : ''),
+      h('h2', {}, 'Test 2'),
       tierDone(L, 1)
         ? h('p', {}, h('a', { href: '#/grammar/' + L.id + '/test/2' }, 'Test 2: intermediate to hard'))
-        : h('p', { cls: 'muted' }, 'Test 2: intermediate to hard. Opens when Test 1 is passed (80%).')));
+        : h('p', { cls: 'muted' }, 'Test 2: intermediate to hard. Opens when you pass the practice set (80%).')));
   }
 
   // ---------- per-lesson tests (two levels) ----------
-  function tierDone(L, lv) { var p = S.progress[L.id]; return !!(p && p['t' + lv + 'Passed']); }
+  function tierDone(L, lv) {
+    var p = S.progress[L.id];
+    if (!p) return false;
+    return !!(p['t' + lv + 'Passed'] || (lv === 1 && p.best >= PASS));
+  }
   function recordTest(L, lv, pct) {
     var p = S.progress[L.id] || { best: 0, attempts: 0, mastered: false };
     p['t' + lv + 'Best'] = Math.max(p['t' + lv + 'Best'] || 0, pct);
@@ -486,11 +489,15 @@
     runSession({
       title: L.title, items: lessonItems(L), backHref: '#/grammar/' + L.id,
       makeItems: function () { return lessonItems(L); },
-      nextTopic: function () { return nextAfter(L); },
+      nextTopic: function () {
+        return tierDone(L, 2)
+          ? nextAfter(L)
+          : { title: 'Test 2: intermediate to hard', href: '#/grammar/' + L.id + '/test/2' };
+      },
       onDone: function (pct) { recordLesson(L, pct); },
       summaryNote: function (pct) {
         return pct >= PASS
-          ? 'Lesson passed. The next lesson is now open.'
+          ? 'Passed. Test 2 is now open on this topic.'
           : 'Below 80%. Read the explanation again, then retry the mistakes.';
       }
     });
