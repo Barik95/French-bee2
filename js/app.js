@@ -423,7 +423,10 @@
       h('h2', {}, 'Test 2'),
       tierDone(L, 1)
         ? h('p', {}, h('a', { href: '#/grammar/' + L.id + '/test/2' }, 'Test 2: intermediate to hard'))
-        : h('p', { cls: 'muted' }, 'Test 2: intermediate to hard. Opens when you pass the practice set (80%).')));
+        : h('p', { cls: 'muted' }, 'Test 2: intermediate to hard. Opens when you pass the practice set (80%).'),
+      p && p.t2Best !== undefined
+        ? h('p', { cls: 'muted' }, 'Your Test 2 result: best ' + p.t2Best + '% (' + (p.t2Passed ? 'passed' : 'not passed yet') + ').')
+        : ''));
   }
 
   // ---------- per-lesson tests (two levels) ----------
@@ -463,6 +466,10 @@
       main.append(h('div', { cls: 'card' }, h('p', {}, 'Test 2 opens when you pass Test 1 with 80% or more.'),
         h('a', { href: '#/grammar/' + L.id + '/test/1' }, 'Go to Test 1')));
       return;
+    }
+    var tp = S.progress[L.id];
+    if (lv === 2 && tp && tp.t2Best !== undefined) {
+      main.append(h('p', { cls: 'muted' }, 'Previous result: best ' + tp.t2Best + '%' + (tp.t2Passed ? ' (passed)' : ' (not passed yet)') + '.'));
     }
     var desc = lv === 1
       ? 'The questions from this lesson, shuffled. No feedback until the end. Pass mark: 80%.'
